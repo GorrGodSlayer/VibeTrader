@@ -11,6 +11,7 @@ Hard backstops (hard stop, max hold, live caps, daily loss cap) are enforced by 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import importlib.util
 import logging
 import time
@@ -220,10 +221,8 @@ class Engine:
         for task in (self.task, self.watch_task):
             if task:
                 task.cancel()
-                try:
+                with contextlib.suppress(asyncio.CancelledError, Exception):
                     await task
-                except (asyncio.CancelledError, Exception):
-                    pass
         self.task = self.watch_task = None
         if was_running:
             self.say("Engine stopped.")
