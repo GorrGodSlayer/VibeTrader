@@ -224,20 +224,20 @@ def test_strategy_changes_are_clamped():
 def test_concepts_bunch_similar_lessons_and_fire_synapses():
     from vibetrader.brain.concepts import ConceptGraph
 
-    def l(i, text, bks, pnl):
+    def make_lesson(i, text, bks, pnl):
         return {"id": i, "ts": f"t{i}", "pnl_pct": pnl, "lesson": text, "tags": [], "buckets": bks}
 
     rug = ["rug:danger", "liq:<25k"]
     g = ConceptGraph.build([
-        l(1, "Rug danger flag: liquidity drained within minutes", rug, -60),
-        l(2, "Danger rug score again; liquidity drained fast", rug, -45),
-        l(3, "Buyer-led flow carried the pump through", ["flow:buyers", "h1:pump"], 12),
-        l(4, "Strong buyer flow and a clean pump paid", ["flow:buyers", "h1:pump"], 9),
+        make_lesson(1, "Rug danger flag: liquidity drained within minutes", rug, -60),
+        make_lesson(2, "Danger rug score again; liquidity drained fast", rug, -45),
+        make_lesson(3, "Buyer-led flow carried the pump through", ["flow:buyers", "h1:pump"], 12),
+        make_lesson(4, "Strong buyer flow and a clean pump paid", ["flow:buyers", "h1:pump"], 9),
     ])
     a = g.assignments
     assert a[1]["concept"] == a[2]["concept"] and a[3]["concept"] == a[4]["concept"]
     assert a[1]["concept"] != a[3]["concept"]
-    out = g.add(l(5, "Buyer flow pump but rug danger flag drained liquidity", ["flow:buyers", "h1:pump", *rug], -30))
+    out = g.add(make_lesson(5, "Buyer flow pump but rug danger flag drained liquidity", ["flow:buyers", "h1:pump", *rug], -30))
     assert out["links"], "a lesson touching both clusters should fire a synapse"
     assert g.relevant(["rug:danger"])[0]["id"] == a[1]["concept"]
 

@@ -105,7 +105,7 @@ def decision_prompt(
     playbook: str = "",
 ) -> str:
     lesson_lines = "\n".join(
-        f"- [{(l.get('pnl_pct') or 0):+.1f}% on {l.get('symbol')}] {l['lesson']}" for l in lessons
+        f"- [{(lesson.get('pnl_pct') or 0):+.1f}% on {lesson.get('symbol')}] {lesson['lesson']}" for lesson in lessons
     ) or "- (no lessons yet - you are a fresh brain)"
     stat_lines = "\n".join(
         f"- {s['bucket']}: {s['wins']}W/{s['losses']}L, avg {s['avg_pnl_pct']:+.1f}%" for s in stats
@@ -170,7 +170,7 @@ def ask_prompt(question: str, lessons: list[dict[str, Any]], stats: list[dict[st
 OVERALL: {_j(overall)}
 CONCEPTS (clusters of related lessons, largest first): {_j([{k: c[k] for k in ('label', 'n', 'win_rate', 'avg_pnl_pct')} for c in concepts or []])}
 BUCKET STATS: {_j(stats)}
-LESSONS (newest first): {_j([{k: l.get(k) for k in ('symbol', 'pnl_pct', 'lesson', 'tags')} for l in lessons])}"""
+LESSONS (newest first): {_j([{k: lesson.get(k) for k in ('symbol', 'pnl_pct', 'lesson', 'tags')} for lesson in lessons])}"""
 
 
 def screen_prompt(rows: list[dict[str, Any]], concepts: list[dict[str, Any]], max_picks: int, portfolio: dict[str, Any],
@@ -237,7 +237,7 @@ WORST FEATURE BUCKETS: {_j(worst)}
 
 YOUR CONCEPTS (largest first): {_j([{k: c[k] for k in ('label', 'n', 'win_rate', 'avg_pnl_pct')} for c in concepts])}
 
-RECENT LESSONS: {_j([{k: l.get(k) for k in ('symbol', 'pnl_pct', 'lesson')} for l in lessons])}
+RECENT LESSONS: {_j([{k: lesson.get(k) for k in ('symbol', 'pnl_pct', 'lesson')} for lesson in lessons])}
 
 YOUR PREVIOUS STRATEGY CHANGES (newest first): {_j(history)}
 

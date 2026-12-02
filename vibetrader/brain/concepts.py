@@ -93,7 +93,7 @@ class ConceptGraph:
             doc = {"lesson": f"{r.get('rule', '')} {r.get('rationale', '')}", "tags": [r["category"]],
                    "buckets": r.get("applies_to") or []}
             prior_feats.setdefault(r["category"], []).append(features(doc, outcome=False))
-        feats = [(l, features(l)) for l in lessons]
+        feats = [(lesson, features(lesson)) for lesson in lessons]
         for f in [*[x for fs in prior_feats.values() for x in fs], *(f for _, f in feats)]:
             g.df.update(f.keys())  # global document frequencies first, so early lessons are weighted like late ones
         g.n_docs = sum(len(fs) for fs in prior_feats.values()) + len(feats)
@@ -103,8 +103,8 @@ class ConceptGraph:
             for f in fs:
                 c.add(g._vector(f))
             g.concepts.append(c)
-        for l, f in feats:
-            g._assign(l, f)
+        for lesson, f in feats:
+            g._assign(lesson, f)
         return g
 
     def add(self, lesson: dict[str, Any]) -> dict[str, Any]:

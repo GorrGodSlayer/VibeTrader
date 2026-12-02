@@ -22,9 +22,9 @@ def relevant_lessons(db: DB, buckets: list[str], k: int = 6) -> list[dict[str, A
         ),
         reverse=True,
     )
-    picked = [l for _, l in scored[:k]]
+    picked = [lesson for _, lesson in scored[:k]]
     if picked:
-        ids = ",".join(str(int(l["id"])) for l in picked)
+        ids = ",".join(str(int(lesson["id"])) for lesson in picked)
         db.execute(f"UPDATE lessons SET cited = cited + 1 WHERE id IN ({ids})")
     return picked
 
