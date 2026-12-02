@@ -52,6 +52,10 @@ def _utc_midnight() -> str:
     return datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
 
 
+def _pair_liquidity(pair: dict[str, Any]) -> float:
+    return float((pair.get("liquidity") or {}).get("usd") or 0)
+
+
 class Engine:
     def __init__(self, env: Env):
         self.env = env
@@ -362,7 +366,7 @@ class Engine:
         pair = (await self.dex.best_pairs([t["mint"]])).get(t["mint"])
         if not pair:
             return None, 0.0
-        return float(pair["priceUsd"]), float((pair.get("liquidity") or {}).get("usd") or 0)
+        return float(pair["priceUsd"]), _pair_liquidity(pair)
 
     async def _watch_loop(self) -> None:
         """Price-only exit checks between AI ticks: memecoins can move 20% in the minutes between reviews.
@@ -394,7 +398,7 @@ class Engine:
                     self.say(f"no price for {t['symbol']} this tick (rugged? delisted?)", "warn")
                 continue
             price = float(pair["priceUsd"])
-            liq = float((pair.get("liquidity") or {}).get("usd") or 0)
+            liq = _pair_liquidity(pair)
             peak = max(t["peak_price"], price)
             path = (t["price_path"] or [])[-299:] + [[int(time.time()), price]]
             self.db.update("trades", t["id"], {"last_price": price, "peak_price": peak, "price_path": path})
@@ -440,28 +444,30 @@ class Engine:
             "vol_h1_k": round((f.get("volume_h1") or 0) / 1e3, 1),
         }
 
+    def _review_row(self, t: dict[str, Any]) -> dict[str, Any]:
+        """One open position as the manage model sees it."""
+        pair = self._last_pairs.get(t["mint"])
+        price = t["last_price"] or t["entry_price"]
+        return {
+            "id": t["id"], "symbol": t["symbol"], "mode": t["mode"],
+            "pnl_pct": round((price / t["entry_price"] - 1) * 100, 2),
+            "peak_pct": round((t["peak_price"] / t["entry_price"] - 1) * 100, 2),
+            "held_min": round(_minutes_since(t["opened_at"])),
+            "stop_loss_pct": t["stop_loss_pct"], "take_profit_pct": t["take_profit_pct"],
+            "sold_pct": round((1 - t["qty"] / (t.get("orig_qty") or t["qty"])) * 100),
+            "tranches_done": t.get("tranches_done") or 0,
+            "thesis": (t.get("thesis") or "")[:200],
+            "at_entry": self._compact(t.get("features") or {}),
+            "now": self._compact(build_features(pair)) if pair else "no price this tick",
+        }
+
     async def review_positions(self, s: RuntimeSettings) -> None:
         """One batched call: the AI reviews every open position and decides hold/sell and where stops sit."""
         open_trades = self.db.open_trades()
         if not open_trades or self.tick_count % s.position_review_every_ticks:
             return
-        rows, bks = [], set()
-        for t in open_trades:
-            pair = self._last_pairs.get(t["mint"])
-            price = t["last_price"] or t["entry_price"]
-            bks.update(t.get("buckets") or [])
-            rows.append({
-                "id": t["id"], "symbol": t["symbol"], "mode": t["mode"],
-                "pnl_pct": round((price / t["entry_price"] - 1) * 100, 2),
-                "peak_pct": round((t["peak_price"] / t["entry_price"] - 1) * 100, 2),
-                "held_min": round(_minutes_since(t["opened_at"])),
-                "stop_loss_pct": t["stop_loss_pct"], "take_profit_pct": t["take_profit_pct"],
-                "sold_pct": round((1 - t["qty"] / (t.get("orig_qty") or t["qty"])) * 100),
-                "tranches_done": t.get("tranches_done") or 0,
-                "thesis": (t.get("thesis") or "")[:200],
-                "at_entry": self._compact(t.get("features") or {}),
-                "now": self._compact(build_features(pair)) if pair else "no price this tick",
-            })
+        rows = [self._review_row(t) for t in open_trades]
+        bks = {b for t in open_trades for b in (t.get("buckets") or [])}
         try:
             mechanics = (f"hard stop -{s.hard_stop_loss_pct}%, breakeven lock at +{s.breakeven_lock_pct}% once up "
                          f"+{s.breakeven_after_pct}%, trailing {s.trailing_stop_pct}% after +{s.trailing_activation_pct}%, "
@@ -485,19 +491,15 @@ class Engine:
             t = by_id.get(call.id)
             if not t:
                 continue
+            price = t["last_price"] or t["entry_price"]
+            liq = _pair_liquidity(self._last_pairs.get(t["mint"]) or {})
             if call.action == "trim":
-                price = t["last_price"] or t["entry_price"]
-                pair = self._last_pairs.get(t["mint"]) or {}
-                liq = float((pair.get("liquidity") or {}).get("usd") or 0)
                 self.emit("thought", symbol=t["symbol"], kind="manage", action="trim", reasoning=call.reasoning,
                           fraction=call.sell_fraction)
                 await self._scale_out(t, price, liq, t["qty"] * call.sell_fraction, f"ai_trim: {call.reasoning[:100]}",
                                       t.get("tranches_done") or 0, s)
                 continue
             if call.action == "sell":
-                price = t["last_price"] or t["entry_price"]
-                pair = self._last_pairs.get(t["mint"]) or {}
-                liq = float((pair.get("liquidity") or {}).get("usd") or 0)
                 self.emit("thought", symbol=t["symbol"], kind="manage", action="sell", reasoning=call.reasoning)
                 try:
                     await self._close(t, price, liq, f"ai_exit: {call.reasoning[:120]}")
