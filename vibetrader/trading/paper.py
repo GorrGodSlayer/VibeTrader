@@ -1,7 +1,8 @@
 """Paper broker: fills at live prices with a pessimistic slippage + fee model."""
 from __future__ import annotations
 
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from vibetrader.config import RuntimeSettings
 from vibetrader.db import DB
